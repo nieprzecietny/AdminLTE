@@ -73,6 +73,17 @@ try {
                 viewport: document.documentElement.clientWidth
               }))
               assert.ok(dimensions.content <= dimensions.viewport + 1, `${filename}: horizontal overflow at ${width}px (${dimensions.content}px)`)
+              // scrollWidth misses overflow on the inline-start side (the right
+              // in RTL), which Firefox for Android still widens the page to fit
+              // (#6161). The off-canvas sidebar is expected; a box thousands of
+              // pixels out is not.
+              const farOut = await current.evaluate(() => [...document.querySelectorAll('body *')]
+                .filter(element => {
+                  const rect = element.getBoundingClientRect()
+                  return rect.width > 0 && (rect.left < -1000 || rect.right > innerWidth + 1000)
+                })
+                .map(element => `${element.tagName.toLowerCase()}.${[...element.classList].join('.')}`))
+              assert.deepEqual(farOut, [], `${filename}: element far outside the viewport at ${width}px`)
               assert.equal(await current.locator('html').getAttribute('data-bs-theme'), colorScheme)
             })
           }
@@ -114,7 +125,8 @@ try {
       await checkPage(page, 'pages/calendar.html', async current => {
         const onboarding = current.getByText('Onboarding session', { exact: true })
         assert.ok(await onboarding.count(), 'Calendar should render events')
-        const day = current.locator('#calendar [role="gridcell"]').filter({ has: onboarding })
+        // Day cells carry data-date; FullCalendar 7.1.5 changed their role from gridcell to cell.
+        const day = current.locator('#calendar [data-date]').filter({ has: onboarding })
         assert.equal(await day.getAttribute('data-date'), '2026-10-08', 'All-day events must retain their local date')
         const buttons = current.locator('#calendar button')
         assert.ok(await buttons.count() >= 7, 'Calendar should render navigation and view controls')

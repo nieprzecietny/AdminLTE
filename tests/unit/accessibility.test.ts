@@ -96,3 +96,211 @@ describe('accessibility skip targets', () => {
     expect(document.querySelector('main')?.getAttribute('tabindex')).toBe('-1')
   })
 })
+
+/**
+ * Form errors: the `invalid` handler used to append its own message even when
+ * the page already had a Bootstrap `.invalid-feedback` for the field (two
+ * messages), and never removed `.is-invalid` once the value became valid.
+ */
+const setValid = (input: HTMLInputElement, valid: boolean) => {
+  Object.defineProperties(input, {
+    validity: { configurable: true, value: { valid } },
+    validationMessage: { configurable: true, value: valid ? '' : 'Please fill out this field.' }
+  })
+}
+
+describe('accessibility form errors', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    document.body.replaceChildren()
+  })
+
+  it('does not add a second message when the page has its own .invalid-feedback', async () => {
+    document.body.innerHTML = `
+      <main><form><div>
+        <input id="email" required>
+        <div class="invalid-feedback">Enter your work email.</div>
+      </div></form></main>
+    `
+    await buildManager()
+    const input = document.querySelector('#email') as HTMLInputElement
+    setValid(input, false)
+    input.dispatchEvent(new Event('invalid'))
+
+    expect(document.querySelectorAll('.invalid-feedback')).toHaveLength(1)
+    expect(document.querySelector('#email-error')).toBeNull()
+    expect(input.classList.contains('is-invalid')).toBe(true)
+  })
+
+  it('finds the page message beside an .input-group', async () => {
+    document.body.innerHTML = `
+      <main><div>
+        <div class="input-group"><span class="input-group-text">@</span><input id="user" required></div>
+        <div class="invalid-feedback">Choose a username.</div>
+      </div></main>
+    `
+    await buildManager()
+    const input = document.querySelector('#user') as HTMLInputElement
+    setValid(input, false)
+    input.dispatchEvent(new Event('invalid'))
+
+    expect(document.querySelectorAll('.invalid-feedback')).toHaveLength(1)
+  })
+
+  it('still generates a message when the page has none, and clears it once valid', async () => {
+    document.body.innerHTML = '<main><div><input id="name" aria-describedby="name-help" required><div id="name-help">Help</div></div></main>'
+    await buildManager()
+    const input = document.querySelector('#name') as HTMLInputElement
+    setValid(input, false)
+    input.dispatchEvent(new Event('invalid'))
+
+    expect(document.querySelector('#name-error')?.textContent).toBe('Please fill out this field.')
+    expect(input.getAttribute('aria-describedby')).toBe('name-help name-error')
+    expect(input.classList.contains('is-invalid')).toBe(true)
+
+    setValid(input, true)
+    input.dispatchEvent(new Event('input'))
+
+    expect(input.classList.contains('is-invalid')).toBe(false)
+    expect(document.querySelector('#name-error')?.textContent).toBe('')
+    expect(input.getAttribute('aria-describedby')).toBe('name-help')
+  })
+
+  it('leaves an .is-invalid the page set itself', async () => {
+    document.body.innerHTML = '<main><div><input id="code" class="is-invalid" required></div></main>'
+    await buildManager()
+    const input = document.querySelector('#code') as HTMLInputElement
+    setValid(input, false)
+    input.dispatchEvent(new Event('invalid'))
+    setValid(input, true)
+    input.dispatchEvent(new Event('input'))
+
+    expect(input.classList.contains('is-invalid')).toBe(true)
+  })
+
+  it('skips fields with the disable-adminlte-validations class', async () => {
+    document.body.innerHTML = '<main><div><input id="skip" class="disable-adminlte-validations" required></div></main>'
+    await buildManager()
+    const input = document.querySelector('#skip') as HTMLInputElement
+    setValid(input, false)
+    input.dispatchEvent(new Event('invalid'))
+
+    expect(document.querySelector('#skip-error')).toBeNull()
+    expect(input.classList.contains('is-invalid')).toBe(false)
+  })
+})
+
+/**
+ * Dropdown focus: Bootstrap fires `shown.bs.dropdown` on the toggle, and the
+ * old handler looked for the menu inside the toggle, so it never ran.
+ */
+const buildDropdown = async () => {
+  document.body.innerHTML = `
+    <main><div class="dropdown">
+      <button id="toggle" data-bs-toggle="dropdown" aria-expanded="false">Menu</button>
+      <ul class="dropdown-menu show">
+        <li><a class="dropdown-item disabled" href="#">Disabled</a></li>
+        <li><a id="first" class="dropdown-item" href="#">Profile</a></li>
+      </ul>
+    </div></main>
+  `
+  const accessibility = await import('../../src/ts/accessibility')
+  accessibility.initAccessibility({
+    announcements: false,
+    skipLinks: false,
+    focusManagement: true,
+    keyboardNavigation: false,
+    reducedMotion: false
+  })
+  // happy-dom has no layout; treat every element as rendered.
+  for (const element of document.querySelectorAll('a')) {
+    element.getClientRects = () => [{}] as unknown as DOMRectList
+  }
+
+  return document.querySelector('#toggle') as HTMLButtonElement
+}
+
+describe('accessibility dropdown focus', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    document.body.replaceChildren()
+  })
+
+  it('moves focus to the first enabled item when opened with Enter', async () => {
+    const toggle = await buildDropdown()
+    toggle.focus()
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    toggle.dispatchEvent(new Event('shown.bs.dropdown', { bubbles: true }))
+
+    expect(document.activeElement?.id).toBe('first')
+  })
+
+  it('leaves focus on the toggle when opened with the pointer', async () => {
+    const toggle = await buildDropdown()
+    toggle.focus()
+    toggle.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    toggle.dispatchEvent(new Event('shown.bs.dropdown', { bubbles: true }))
+
+    expect(document.activeElement?.id).toBe('toggle')
+  })
+})
+
+/**
+ * #6174: label lookup is built once from the <label>s instead of reading the
+ * live `input.labels` per field (quadratic on large forms). The behaviour must
+ * match `labels`: `for=` and wrapping labels both count.
+ */
+describe('accessibility form labels', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    document.body.replaceChildren()
+  })
+
+  it('marks required fields on both for= and wrapping labels', async () => {
+    document.body.innerHTML = `
+      <main><form>
+        <label for="a">A</label><input id="a" required>
+        <label>B <input id="b" required></label>
+        <label for="c">C</label><input id="c">
+      </form></main>
+    `
+    await buildManager()
+
+    const indicators = [...document.querySelectorAll('.required-indicator')]
+    expect(indicators.map(i => i.parentElement?.textContent?.trim().charAt(0))).toEqual(['A', 'B'])
+  })
+
+  it('only falls back to the placeholder for fields without any label', async () => {
+    document.body.innerHTML = `
+      <main><form>
+        <label for="named">Named</label><input id="named" placeholder="Labelled">
+        <label>Wrapped <input id="wrapped" placeholder="Wrapped"></label>
+        <input id="bare" placeholder="Search">
+        <input id="aria" placeholder="Ignored" aria-label="Kept">
+      </form></main>
+    `
+    await buildManager()
+
+    expect(document.querySelector('#named')?.hasAttribute('aria-label')).toBe(false)
+    expect(document.querySelector('#wrapped')?.hasAttribute('aria-label')).toBe(false)
+    expect(document.querySelector('#bare')?.getAttribute('aria-label')).toBe('Search')
+    expect(document.querySelector('#aria')?.getAttribute('aria-label')).toBe('Kept')
+  })
+
+  it('does not read the live input.labels list', async () => {
+    document.body.innerHTML = '<main><form><label for="x">X</label><input id="x" required placeholder="p"></form></main>'
+    const getter = vi.fn(() => [])
+    const original = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'labels')
+    Object.defineProperty(HTMLInputElement.prototype, 'labels', { configurable: true, get: getter })
+    try {
+      await buildManager()
+    } finally {
+      if (original) {
+        Object.defineProperty(HTMLInputElement.prototype, 'labels', original)
+      }
+    }
+
+    expect(getter).not.toHaveBeenCalled()
+    expect(document.querySelector('label .required-indicator')).not.toBeNull()
+  })
+})

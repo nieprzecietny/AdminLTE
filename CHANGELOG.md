@@ -5,6 +5,86 @@ All notable changes to AdminLTE will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [4.10.5] - 2026-12-08
+
+### Added
+
+- **Component pages in the docs, with live examples.** Accordion, Callout, Info box, Small box and Timeline each have a page under `docs/components/`, with rendered examples, class and custom-property tables, accessibility notes, a CSS-only version for plain Bootstrap 5.3 projects where it applies, and what changed since AdminLTE 3. The Miscellaneous page links to them instead of repeating them.
+- **More component pages in the docs.** Alerts, Direct chat, Progress, Ribbons, Sidebar menu (treeview), Toasts, and Tooltips and popovers, each with live examples, class and custom-property tables, accessibility notes and an AdminLTE 3 migration section. The tooltip page states plainly that AdminLTE ships no tooltip or popover initialisation. The Treeview and DirectChat plugin pages link to the matching component pages. The live-example frame can now load `adminlte.js` and set a minimum height.
+- **Copy buttons on every docs code block**, and docs pages can now set their own meta description. Docs pages also carry a canonical URL on adminlte.io.
+
+### Fixed
+
+- **Large forms no longer freeze the page on load** ([#6174](https://github.com/ColorlibHQ/AdminLTE/issues/6174), reported by @igor-netFantom). The accessibility module read each field's `labels` list, and every read makes the browser search the whole document for labels. On a form with thousands of inputs that blocked the page for a long time. The labels are now found in one pass over the page's `<label>` elements, with the same result.
+- **The high-contrast styles now apply** ([#6181](https://github.com/ColorlibHQ/AdminLTE/issues/6181), reported by @rdwebdesign). They were behind `@media (prefers-contrast: high)`, which is not a valid value, so no browser matched it. The query is now `prefers-contrast: more`.
+- **Demo pages: icon-only controls have accessible names** ([#6177](https://github.com/ColorlibHQ/AdminLTE/pull/6177), by @DU8866-nice). The chat Send button, the mailbox attachment download links, the timeline video and the « » pagination links in the simple tables are now named for screen readers, as is the direct-chat snippet in the docs recipes.
+- **A direct chat message on the `.end` side is readable without a colour modifier.** `.end > .direct-chat-text` took its colours only from `.direct-chat-{color}`, so without one the bubble had no background and a text-coloured border. It now falls back to the same neutral bubble as the other messages.
+- **A callout without a colour variant is readable in dark mode.** `.callout` fell back to `--bs-gray-100` and `--bs-gray-300`, which stay light in dark mode, so a plain callout showed light text on a light background. It now falls back to `--bs-tertiary-bg` and `--bs-border-color`, which have the same values in light mode.
+- **Dashboard demo: both columns are sortable.** `index.html` only made the first `.connectedSortable` column sortable, so the right column's header showed a move cursor but its card could not be dragged, and a card dropped into the right column snapped back. Every column is now sortable, and cards move both ways.
+- **Dashboard demo: the world map follows its card's width.** jsVectorMap does not watch its container, so the map kept its first size after a window resize, a sidebar toggle or a move to the other column. A `ResizeObserver` now calls `updateSize()`.
+- **Every Source Sans 3 weight now loads.** The pages loaded `@fontsource/source-sans-3/index.css`, which holds only weight 400. The CSS also uses 300, 500, 600 and 700, so browsers drew those with the 400 file: light and medium text looked regular, and semibold and bold were synthesized. The pages now load the variable font, `@fontsource-variable/source-sans-3`, which covers weights 200 to 900. `$font-family-sans-serif` now starts with `"Source Sans 3 Variable"`, still followed by `"Source Sans 3"`, so pages that self-host the static font keep working.
+- **Toast close buttons stay visible in dark mode.** On toasts with a light header (`.toast-warning`, `.toast-info`, `.toast-light`), dark mode was meant to keep the close button dark, but the rule set `--bs-btn-close-white-filter`, which Bootstrap 5.3 no longer reads. Bootstrap's dark mode therefore made the X white, and it was almost invisible on those headers. The rule now sets `--bs-btn-close-filter`.
+
+### Maintenance
+
+- Refresh development dependencies within their current majors: ESLint 10.16.0, Rollup 4.70.0, PostCSS 8.5.34, autoprefixer 10.7.1, rtlcss 4.4.0, stylelint-config-recess-order 7.10.2, plus the transitive cross-spawn 7.1.2 and minimatch 11.0.10. TypeScript stays on 6.0.3.
+
+## [4.10.4] - 2026-11-30
+
+> The npm package published as 4.10.3 was built after the fixes below had been merged, so it already contains them, apart from the maximized-card fix ([#6164](https://github.com/ColorlibHQ/AdminLTE/pull/6164)). The `v4.10.3` tag and its GitHub zip do not. 4.10.4 brings npm, the tag and the zip back in line.
+
+### Fixed
+
+- Removing a maximized card gives the page its scrolling back. Maximizing adds `.maximized-card` to `<html>`, which sets `overflow: hidden`, and removing the card left that class behind, so the page stayed unscrollable until a reload. The class is now cleared once the card is detached, unless another card is still maximized ([#6164](https://github.com/ColorlibHQ/AdminLTE/pull/6164), @Dev-next-gen).
+- Form validation no longer shows two messages for one field. When a field fails HTML5 validation, the accessibility module used to append its own `.invalid-feedback` even when the page already had one for that field, as AdminLTE's own validation demo does. It now uses the page's message (beside the field, beside its `.input-group` or `.form-check`, or linked through `aria-describedby`) and only adds one when there is none. It also removes the `.is-invalid` it added, and clears its generated message, once the value is valid again; an `.is-invalid` your own code set stays. The `disable-adminlte-validations` opt-out class is now documented.
+- Opening a dropdown with Enter or Space moves focus to its first item again, as the WAI-ARIA menu button pattern expects. The handler looked for the menu inside the toggle, where Bootstrap's `shown.bs.dropdown` event is dispatched, so it never ran. Pointer opens still leave focus on the toggle.
+- `load.lte.treeview` now bubbles like every other AdminLTE event, so a listener on `document` receives it.
+- Card tabs: on a coloured header (`card card-primary card-tabs`, the docs example) the inactive tabs used the link colour, which is the header colour, so they were invisible. They now use the header's text colour. `card-outline-tabs` now does what the docs describe: the header stays plain and the active tab carries the accent as a 3px top border, for `<button>` tabs as well as links.
+- Header dropdowns no longer start off the left edge of the screen on phones. Inside a `.navbar`, Bootstrap places a dropdown without Popper, aligned to its own toggle, so a 280px menu under an icon in the middle of the header was cut off. Below the `sm` breakpoint each header dropdown now spans the header with a small margin on both sides.
+- The demo's user menu signs out with a button instead of a `#` link, with a comment that real apps should POST to their logout route.
+
+### Documentation
+
+- CardWidget: the events fire on the card, not on the button that was clicked, and they bubble. The cancelable `collapse`, `expand` and `remove` "before" events are listed, and the after-event of a removal is `removed.lte.card-widget`.
+- Main Sidebar: how to mark the current page (`.active`, `aria-current="page"` and `.menu-open` on parent items), with a script for static sites, since AdminLTE never does this itself. `role="menu"` is removed from the sidebar examples; the sidebar `<nav>` examples get an `aria-label`. The treeview docs list the `expand` and `collapse` events.
+- Recipes: the "Charts that follow dark mode" snippet now uses function defaults. With plain strings, `chart.update()` left the axis labels and gridlines of existing charts in the old mode's colours. A new "Tooltips and popovers" recipe explains that AdminLTE does not initialise them, with a delegated setup and three common pitfalls. The active-sidebar recipe clears the previous state and opens parent submenus.
+- Main Header: the snippet matches the demo (`<p class="dropdown-item-title">`, `aria-label`s on the icon toggles, search field from `xl` up, a POST form for sign-out), with notes on labels, phone layout and keyboard use.
+- Card: the tabs snippet adds `id`, `aria-controls` and `aria-labelledby`, and the `card-tabs` / `card-outline-tabs` descriptions match the styles.
+- Migration: the table lists the removed `data-widget="navbar-search"` and the renamed sidebar search, and the plugin count includes `ColorMode` and `SidebarSearch`. The plugin counts in Getting Started and the plugins overview are corrected too, and the overview lists ColorMode.
+- Installation: the npm package does not include the demo HTML pages (take them from the repository or the release zip), and the Node.js minimum is 20, matching `engines`.
+
+## [4.10.3] - 2026-11-26
+
+### Changed
+
+- Move to **Stylelint 18**. Bootstrap's shared config (`stylelint-config-twbs-bootstrap`) still pins Stylelint 16-era presets, so its rules are now inlined in `stylelint.config.mjs`, on top of the current `stylelint-config-standard`, `stylelint-config-standard-scss`, `stylelint-config-recess-order` and `@stylistic/stylelint-config`. The newer presets reorder a few properties and replace the deprecated `grid-gap`, `word-wrap` and `clip` with `gap`, `overflow-wrap` and `clip-path`. Rendering does not change.
+- Refresh the build, lint and test dependencies to their latest releases, including Astro 7.4.13, typescript-eslint 8.74, Rollup 4.68.8, Vitest 5.1.2, autoprefixer 10.7 and axe-core 4.14.1. TypeScript stays on 6.0.3, because typescript-eslint and the Astro checker still do not support TypeScript 7.
+- Update the pinned demo libraries: Chart.js 4.6.2 and OverlayScrollbars 2.17.1, plus jQuery 4.1.0 and Select2 4.2.0 in the Select2 integration snippet. `adminlte-select2.css` matches the same Select2 class names. FilePond stays on 4.32.14, because 5.0.0 is a rewrite with a new API and file layout.
+
+### Fixed
+
+- In the RTL build, the screen-reader live region and the hidden "Navigation" label no longer sit 10,000px past the right edge of the page. RTL turned their `left: -10000px` into `right: -10000px`, and Firefox for Android widened the page to fit that box. Both are now clipped in place, so they have no off-screen geometry in either direction, and the browser suite checks every tested page for boxes far outside the viewport ([#6161](https://github.com/ColorlibHQ/AdminLTE/issues/6161), reported by @farhadmahdaviir-alt).
+- Clicking a card's remove tool again while the card is still sliding away no longer removes it twice. The cancelable `remove.lte.card-widget` event, and so any confirmation prompt or delete request bound to it, now fires once, and `removed.lte.card-widget` is no longer dispatched a second time after the card is detached ([#6160](https://github.com/ColorlibHQ/AdminLTE/pull/6160), @Dev-next-gen).
+- With `data-enable-persistence="true"`, a sidebar toggle that a listener vetoes through the cancelable `open.lte.push-menu` or `collapse.lte.push-menu` event no longer saves a state the sidebar never reached. A blocked toggle now leaves the stored preference untouched, so a vetoed tap on a mobile-size screen can no longer overwrite the state the user chose on desktop ([#6159](https://github.com/ColorlibHQ/AdminLTE/pull/6159), @Dev-next-gen).
+
+## [4.10.2] - 2026-11-16
+
+### Changed
+
+- The compiled CSS is built on **Bootstrap 5.3.9** (was 5.3.8). Upstream changes include the new `.modal-xxl` size and placeholder glow/wave animations that now respect `prefers-reduced-motion`. The demo pages load Bootstrap JS 5.3.9, which includes the tooltip/popover fix that preserves literal text from data attributes. The `bootstrap` peer dependency stays at `^5.3.8`.
+- Update the pinned demo libraries: Bootstrap Icons 1.13.2, Source Sans 3 5.3.1, Chart.js 4.6.1, FullCalendar 7.1.5, OverlayScrollbars 2.17.0, Tabulator 6.7.1, Tom Select 2.7.0, Pickr 1.10.3 and FilePond 4.32.14. Every CDN integrity hash was recomputed and verified.
+- Refresh every build, lint, formatting and testing dependency to its latest release, including Astro 7.4.12, ESLint 10.15.0, eslint-plugin-unicorn 80, happy-dom 21, bundlewatch 1.2, Playwright 1.65.1, Rollup 4.68.4, Sass 1.108.2 and Vitest 5.1.0, and regenerate the lockfile so transitive packages are current. Two tools stay where they are. TypeScript stays on 6.0.3, because typescript-eslint and the Astro checker do not yet support TypeScript 7. Stylelint stays on 17.16.0, because Bootstrap's shared Stylelint config still extends rules that Stylelint 18 removed.
+
+### Fixed
+
+- Fix the broken `src/ts/` GitHub link on the JavaScript plugins overview page ([#6154](https://github.com/ColorlibHQ/AdminLTE/pull/6154), @reynoldsalec).
+
+### Security
+
+- `npm audit` reports 0 vulnerabilities. The `braces` advisory noted in 4.10.1 is resolved, as are new advisories against Astro, undici, happy-dom, follow-redirects and fast-uri. minimatch is overridden to `^11.0.8` for typescript-eslint and nodemon ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)).
+
 ## [4.10.1] - 2026-10-08
 
 ### Changed
